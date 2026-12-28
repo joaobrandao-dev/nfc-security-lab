@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NFC Security Lab — demo</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: ui-monospace, Menlo, Consolas, monospace;
+         background:#0b1020; color:#d7ffe0; padding:20px; }
+  .wrap { max-width:760px; margin:0 auto; }
+  h1 { color:#7cfc9a; font-size:24px; margin-bottom:4px; }
+  .sub { color:#9fb3c8; font-size:14px; margin-bottom:16px; line-height:1.5; }
+  .sub a { color:#7cc4fc; }
+  #term { background:#05070f; border:1px solid #234; border-radius:10px;
+          padding:12px; height:340px; overflow:auto; white-space:pre-wrap;
+          font-size:13.5px; line-height:1.5; }
+  .row { display:flex; gap:8px; margin-top:10px; }
+  input { flex:1; background:#05070f; color:#d7ffe0; border:1px solid #345;
+          border-radius:8px; padding:11px; font-family:inherit; font-size:14px; }
+  button { background:#16a34a; color:#fff; border:0; border-radius:8px;
+           padding:11px 18px; font-weight:700; cursor:pointer; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+  .chip { background:#16233d; color:#bfe3ff; border:1px solid #2b4a73;
+          border-radius:999px; padding:6px 11px; font-size:12.5px; cursor:pointer; }
+  .score { margin-top:12px; color:#ffd479; font-size:13px; }
+  footer { margin-top:22px; color:#9fb3c8; font-size:12.5px; line-height:1.6; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>📡 NFC Security Lab</h1>
+  <p class="sub">
+    Demo jogável do simulador RFID/NFC em Python do repositório
+    <a href="https://github.com/joaobrandao-dev/nfc-security-lab">nfc-security-lab</a>.
+    Um Proxmark de mentirinha: digite comandos e descubra a tag misteriosa.
+    Missões: identificar o tipo, o UID e ler um bloco da memória.
+  </p>
+  <div id="term"></div>
+  <div class="row">
+    <input id="cmd" placeholder="digite um comando... ex: hf search" autocomplete="off">
+    <button id="go">Enviar</button>
+  </div>
+  <div class="chips">
+    <span class="chip">help</span>
+    <span class="chip">hf search</span>
+    <span class="chip">hf mf info</span>
+    <span class="chip">hf mf rdbl --blk 0</span>
+    <span class="chip">hf mf rdbl --blk 4</span>
+    <span class="chip">lf search</span>
+    <span class="chip">trocar tag</span>
+  </div>
+  <div class="score" id="score"></div>
+  <footer>
+    Projeto educacional de segurança de hardware (RFID/NFC, sistemas embarcados).
+    Todos os experimentos usam tags virtuais simuladas.
+    Código-fonte, Assembly e C++ embarcado no
+    <a href="https://github.com/joaobrandao-dev/nfc-security-lab" style="color:#7cc4fc">GitHub</a>.
+  </footer>
+</div>
+<script>
+const term = document.getElementById('term');
+const input = document.getElementById('cmd');
+const scoreEl = document.getElementById('score');
+let state = { tag: 0, done: {} };
+const tags = [
+  { name:'MIFARE Classic 1K', uid:'04 A3 7F 2B', freq:'HF',
+    type:'ISO14443-A / 13.56 MHz',
+    blocks:{0:'04 A3 7F 2B 91 08 04 00 62 63 64 65 66 67 68 69',
+            4:'43 48 45 46 45 20 4E 46 43 20 4C 41 42 21 00 00'},
+    info:'MIFARE Classic 1K: 16 setores x 4 blocos = 64 blocos de 16 bytes.\n    Cada setor tem chave A e chave B. De fabrica: FF FF FF FF FF FF' },
+  { name:'NTAG215', uid:'04 5C 19 E2 7A 61 80', freq:'HF',
+    type:'ISO14443-A / 13.56 MHz',
+    blocks:{0:'04 5C 19 E2 7A 61 80 48 00 00 00 00 E1 10 3E 00',
+            4:'03 2A D1 01 26 55 04 67 69 74 68 75 62 2E 63 6F'},
+    info:'NTAG215: memoria em paginas de 4 bytes, guarda NDEF (link, texto...).\n    E a tag dos adesivos NFC e do Amiibo.' },
+  { name:'EM4100', uid:'0F 00 8A 3C 91', freq:'LF',
+    type:'LF RFID / 125 kHz',
+    blocks:{0:'(tag LF nao tem blocos: ela so transmite o UID sem parar)'},
+    info:'EM4100: tag de 125 kHz, sem senha e sem memoria util.\n    Mesma ideia do transponder de chave automotiva antiga: so o UID.' }
+];
+function print(s){ term.textContent += s + '\n'; term.scrollTop = term.scrollHeight; }
+function score(){
+  const n = Object.keys(state.done).length;
+  scoreEl.textContent = '🏆 Missões: ' + n + '/3' +
+    (n === 3 ? ' — zerou! Troca a tag pra outra rodada.' : '');
+}
+function run(raw){
+  const c = (raw || '').trim().toLowerCase();
+  if (!c) return;
+  print('pm3 --> ' + c);
+  const t = tags[state.tag];
+  if (c === 'help'){
+    print('Comandos:\n  hf search            procura tag de 13.56 MHz (NFC)\n  lf search            procura tag de 125 kHz (chave antiga)\n  hf mf info           info da tag atual\n  hf mf rdbl --blk N   le o bloco N da memoria\n  trocar tag           coloca outra tag virtual na mesa');
+  } else if (c === 'trocar tag'){
+    state.tag = (state.tag + 1) % tags.length; state.done = {};
+    print('[+] Voce colocou outra tag na mesa. Ninguem sabe o que ela e... ainda.');
+  } else if (c === 'hf search' || c === 'lf search'){
+    const freq = c.startsWith('hf') ? 'HF' : 'LF';
+    if (t.freq !== freq){
+      print('[-] Nenhuma tag ' + freq + ' encontrada. Dica: tenta ' +
+            (freq === 'HF' ? 'lf search' : 'hf search') + '...');
+    } else {
+      print('[+] Tag encontrada!\n    Tipo: ' + t.type + '\n    UID:  ' + t.uid +
+            '\n    Nome provavel: ' + t.name);
+      state.done.tipo = 1; state.done.uid = 1;
+    }
+  } else if (c === 'hf mf info'){
+    if (!state.done.tipo) print('[-] Primeiro descobre o que ela e com hf/lf search.');
+    else print('[+] ' + t.info);
+  } else if (c.startsWith('hf mf rdbl')){
+    const m = c.match(/--blk\s+(\d+)/);
+    const n = m ? m[1] : '0';
+    if (t.blocks[n]){
+      print('[+] Bloco ' + n + ':\n    ' + t.blocks[n] +
+            (n === '4' && t.name.startsWith('MIFARE') ? '\n    Em texto: "CHEFE NFC LAB!"' : ''));
+      state.done.bloco = 1;
+    } else {
+      print('[-] Bloco ' + n + ' vazio ou protegido por chave. Tenta o bloco 0 ou o 4.');
+    }
+  } else {
+    print('[-] Comando nao reconhecido. Digita help.');
+  }
+  print('');
+  score();
+}
+document.getElementById('go').onclick = () => { run(input.value); input.value=''; input.focus(); };
+input.addEventListener('keydown', e => { if (e.key === 'Enter'){ run(input.value); input.value=''; } });
+document.querySelectorAll('.chip').forEach(ch => ch.onclick = () => run(ch.textContent));
+print('Proxmark de mentirinha ligado. Uma tag misteriosa esta na mesa...');
+print('Digita help pra comecar.');
+score();
+</script>
+</body>
+</html>
