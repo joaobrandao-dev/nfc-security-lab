@@ -3,133 +3,422 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>NFC Security Lab — demo</title>
+<title>NFC Security Lab — descubra como funciona o cartão por aproximação</title>
+<meta name="description" content="Laboratório interativo de segurança de hardware: entenda, brincando, como funcionam cartão por aproximação, chave presencial e tag de acesso.">
 <style>
-  * { box-sizing: border-box; }
-  body { margin:0; font-family: ui-monospace, Menlo, Consolas, monospace;
-         background:#0b1020; color:#d7ffe0; padding:20px; }
-  .wrap { max-width:760px; margin:0 auto; }
-  h1 { color:#7cfc9a; font-size:24px; margin-bottom:4px; }
-  .sub { color:#9fb3c8; font-size:14px; margin-bottom:16px; line-height:1.5; }
-  .sub a { color:#7cc4fc; }
-  #term { background:#05070f; border:1px solid #234; border-radius:10px;
-          padding:12px; height:340px; overflow:auto; white-space:pre-wrap;
-          font-size:13.5px; line-height:1.5; }
-  .row { display:flex; gap:8px; margin-top:10px; }
-  input { flex:1; background:#05070f; color:#d7ffe0; border:1px solid #345;
-          border-radius:8px; padding:11px; font-family:inherit; font-size:14px; }
-  button { background:#16a34a; color:#fff; border:0; border-radius:8px;
-           padding:11px 18px; font-weight:700; cursor:pointer; }
-  .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
-  .chip { background:#16233d; color:#bfe3ff; border:1px solid #2b4a73;
-          border-radius:999px; padding:6px 11px; font-size:12.5px; cursor:pointer; }
-  .score { margin-top:12px; color:#ffd479; font-size:13px; }
-  footer { margin-top:22px; color:#9fb3c8; font-size:12.5px; line-height:1.6; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #0a0f1e; --card: #121a30; --card2: #182238; --line: #243254;
+    --text: #eef2ff; --muted: #a5b4d4; --green: #22c55e; --blue: #38bdf8;
+    --amber: #fbbf24; --pink: #f472b6;
+  }
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         background: radial-gradient(1000px 500px at 50% -100px, #1b2a52 0%, var(--bg) 60%);
+         color: var(--text); line-height: 1.55; }
+  .wrap { max-width: 920px; margin: 0 auto; padding: 28px 18px 60px; }
+  header { text-align: center; padding: 26px 0 8px; }
+  .badge { display: inline-block; background: #14294d; color: var(--blue);
+           border: 1px solid #24507e; border-radius: 999px; padding: 5px 14px;
+           font-size: 13px; font-weight: 600; letter-spacing: .04em; }
+  h1 { font-size: clamp(30px, 6vw, 46px); margin: 14px 0 8px; line-height: 1.15; }
+  h1 .grad { background: linear-gradient(90deg, var(--green), var(--blue));
+             -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .lead { color: var(--muted); font-size: clamp(16px, 2.6vw, 19px);
+          max-width: 680px; margin: 0 auto; }
+  .lead b { color: var(--text); }
+
+  /* exemplos do dia a dia */
+  .examples { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+              gap: 14px; margin: 30px 0 8px; }
+  .ex { background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+        padding: 18px; text-align: center; }
+  .ex svg { width: 64px; height: 64px; }
+  .ex h3 { font-size: 16px; margin: 10px 0 4px; }
+  .ex p { color: var(--muted); font-size: 14px; }
+
+  /* palco da simulação */
+  .stage { background: var(--card); border: 1px solid var(--line);
+           border-radius: 20px; padding: 24px; margin-top: 26px; }
+  .stage h2 { font-size: 22px; text-align: center; }
+  .stage .sub { text-align: center; color: var(--muted); margin: 6px auto 18px; max-width: 620px; }
+  .scene { display: flex; align-items: center; justify-content: center; gap: 8px;
+           flex-wrap: wrap; padding: 10px 0 4px; }
+  .device { text-align: center; width: 180px; }
+  .device svg { width: 150px; height: 150px; }
+  .device .cap { color: var(--muted); font-size: 13.5px; margin-top: 2px; }
+  .waves { display: flex; flex-direction: column; align-items: center; gap: 6px;
+           min-width: 120px; }
+  .waves .dots { display: flex; gap: 7px; }
+  .waves .dot { width: 11px; height: 11px; border-radius: 50%; background: #2b3c66;
+                transition: background .25s, transform .25s; }
+  .waves.on .dot { background: var(--green); animation: pulse .7s infinite alternate; }
+  .waves .dot:nth-child(2) { animation-delay: .15s !important; }
+  .waves .dot:nth-child(3) { animation-delay: .3s !important; }
+  .waves .dot:nth-child(4) { animation-delay: .45s !important; }
+  .waves .dot:nth-child(5) { animation-delay: .6s !important; }
+  @keyframes pulse { from { transform: scale(.75); opacity:.5 } to { transform: scale(1.25); opacity:1 } }
+  .waves .freq { font-size: 13px; color: var(--muted); font-weight: 600; }
+  .tagcard { transition: transform .6s ease; }
+  .scene.approx .tagcard { transform: translateX(-38px) rotate(-4deg); }
+  .scene.approx .reader { transform: scale(1.04); }
+  .reader { transition: transform .6s ease; }
+
+  /* resultado */
+  .result { background: var(--card2); border: 1px dashed var(--line); border-radius: 14px;
+            padding: 16px 18px; margin-top: 18px; min-height: 86px; }
+  .result .title { font-weight: 700; font-size: 17px; }
+  .result p { color: var(--muted); margin-top: 4px; }
+  .result .mono { font-family: ui-monospace, Menlo, Consolas, monospace;
+                  color: var(--green); font-size: 15px; word-break: break-all; }
+  .result.ok { border-color: var(--green); border-style: solid; }
+  .result.warn { border-color: var(--amber); border-style: solid; }
+
+  /* passos */
+  .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+           gap: 14px; margin-top: 18px; }
+  .step { background: var(--card2); border: 1px solid var(--line); border-radius: 16px;
+          padding: 18px; text-align: left; }
+  .step .num { display: inline-flex; align-items: center; justify-content: center;
+               width: 30px; height: 30px; border-radius: 50%; background: #14294d;
+               color: var(--blue); font-weight: 800; margin-bottom: 10px; }
+  .step.done .num { background: var(--green); color: #052e12; }
+  .step h3 { font-size: 16.5px; margin-bottom: 5px; }
+  .step p { color: var(--muted); font-size: 14.5px; margin-bottom: 14px; }
+  button.big { width: 100%; border: 0; border-radius: 11px; padding: 13px 16px;
+               font-size: 15.5px; font-weight: 700; cursor: pointer;
+               background: var(--green); color: #052e12; transition: filter .15s, transform .1s; }
+  button.big:hover { filter: brightness(1.1); }
+  button.big:active { transform: scale(.98); }
+  button.big.blue { background: var(--blue); color: #06283d; }
+  button.big.amber { background: var(--amber); color: #3a2703; }
+  button.big:disabled { opacity: .45; cursor: not-allowed; }
+
+  .swaprow { text-align: center; margin-top: 18px; }
+  button.ghost { background: transparent; color: var(--blue); border: 1px solid #24507e;
+                 border-radius: 999px; padding: 10px 20px; font-size: 14.5px;
+                 font-weight: 600; cursor: pointer; }
+  button.ghost:hover { background: #14294d; }
+  .progress { text-align: center; margin-top: 14px; font-size: 15px; }
+  .progress .stars { font-size: 22px; letter-spacing: 4px; }
+
+  /* aprenda */
+  .learn { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+           gap: 14px; margin-top: 26px; }
+  .learn .card { background: var(--card); border: 1px solid var(--line);
+                 border-radius: 16px; padding: 20px; }
+  .learn .emoji { font-size: 30px; }
+  .learn h3 { margin: 8px 0 6px; font-size: 17px; }
+  .learn p { color: var(--muted); font-size: 14.5px; }
+  .learn b { color: var(--text); }
+
+  /* modo hacker */
+  details { background: #05070f; border: 1px solid var(--line); border-radius: 16px;
+            margin-top: 26px; padding: 18px 20px; }
+  summary { cursor: pointer; font-weight: 700; font-size: 16.5px; }
+  summary span { color: var(--muted); font-weight: 400; font-size: 14px; }
+  #term { font-family: ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap;
+          font-size: 13.5px; line-height: 1.55; color: #d7ffe0; height: 240px;
+          overflow: auto; margin-top: 14px; }
+  .termrow { display: flex; gap: 8px; margin-top: 10px; }
+  .termrow input { flex: 1; background: #0b1020; color: #d7ffe0; border: 1px solid #345;
+                   border-radius: 9px; padding: 11px; font-family: ui-monospace, monospace; }
+  .termrow button { background: var(--green); color: #052e12; border: 0; border-radius: 9px;
+                    padding: 11px 18px; font-weight: 700; cursor: pointer; }
+
+  footer { text-align: center; color: var(--muted); font-size: 14px; margin-top: 34px;
+           line-height: 1.7; }
+  footer a { color: var(--blue); }
+  .techs { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 12px; }
+  .techs span { background: var(--card); border: 1px solid var(--line); border-radius: 999px;
+                padding: 5px 13px; font-size: 13px; font-weight: 600; }
 </style>
 </head>
 <body>
 <div class="wrap">
-  <h1>📡 NFC Security Lab</h1>
-  <p class="sub">
-    Demo jogável do simulador RFID/NFC em Python do repositório
-    <a href="https://github.com/joaobrandao-dev/nfc-security-lab">nfc-security-lab</a>.
-    Um Proxmark de mentirinha: digite comandos e descubra a tag misteriosa.
-    Missões: identificar o tipo, o UID e ler um bloco da memória.
-  </p>
-  <div id="term"></div>
-  <div class="row">
-    <input id="cmd" placeholder="digite um comando... ex: hf search" autocomplete="off">
-    <button id="go">Enviar</button>
-  </div>
-  <div class="chips">
-    <span class="chip">help</span>
-    <span class="chip">hf search</span>
-    <span class="chip">hf mf info</span>
-    <span class="chip">hf mf rdbl --blk 0</span>
-    <span class="chip">hf mf rdbl --blk 4</span>
-    <span class="chip">lf search</span>
-    <span class="chip">trocar tag</span>
-  </div>
-  <div class="score" id="score"></div>
+
+  <header>
+    <span class="badge">🔐 SEGURANÇA DE HARDWARE · LABORATÓRIO INTERATIVO</span>
+    <h1>Como o cartão por aproximação<br><span class="grad">conversa com a maquininha?</span></h1>
+    <p class="lead">
+      Sabe quando você <b>encosta o cartão</b> e o pagamento passa, ou chega perto do carro
+      e a <b>porta destrava sozinha</b>? Isso é <b>NFC/RFID</b>: uma conversa por ondas de rádio,
+      sem fio e sem encostar de verdade. Aqui você brinca de <b>leitor</b> e descobre o que
+      a tag “fala” — sem precisar entender de tecnologia.
+    </p>
+  </header>
+
+  <section class="examples">
+    <div class="ex">
+      <svg viewBox="0 0 64 64" fill="none"><rect x="6" y="16" width="52" height="34" rx="6" fill="#1d4ed8"/><rect x="6" y="24" width="52" height="7" fill="#0f2a63"/><path d="M44 38a6 6 0 0 1 0 8M48 35a10 10 0 0 1 0 14" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><rect x="12" y="40" width="14" height="4" rx="2" fill="#bfdbfe"/></svg>
+      <h3>Cartão do banco</h3>
+      <p>Encostou na maquininha, pagou. É NFC de 13,56 MHz.</p>
+    </div>
+    <div class="ex">
+      <svg viewBox="0 0 64 64" fill="none"><rect x="18" y="8" width="28" height="42" rx="10" fill="#111827" stroke="#374151" stroke-width="2"/><circle cx="32" cy="22" r="6" fill="none" stroke="#fbbf24" stroke-width="2.6"/><path d="M32 28v8M27 40h10" stroke="#fbbf24" stroke-width="2.6" stroke-linecap="round"/><path d="M14 54a24 24 0 0 1 36 0" stroke="#38bdf8" stroke-width="2.6" stroke-linecap="round"/></svg>
+      <h3>Chave presencial</h3>
+      <p>O carro “sente” a chave no seu bolso e destrava a porta.</p>
+    </div>
+    <div class="ex">
+      <svg viewBox="0 0 64 64" fill="none"><circle cx="32" cy="32" r="20" fill="#7c3aed"/><circle cx="32" cy="32" r="13" fill="none" stroke="#ddd6fe" stroke-width="2.4"/><circle cx="32" cy="32" r="6" fill="#ddd6fe"/><circle cx="32" cy="16" r="3.4" fill="#0a0f1e"/></svg>
+      <h3>Tag do portão</h3>
+      <p>Aquele chaveirinho que abre a portaria do prédio.</p>
+    </div>
+    <div class="ex">
+      <svg viewBox="0 0 64 64" fill="none"><rect x="20" y="6" width="24" height="52" rx="6" fill="#111827" stroke="#374151" stroke-width="2"/><rect x="24" y="13" width="16" height="30" rx="3" fill="#164e63"/><path d="M28 52h8" stroke="#9ca3af" stroke-width="2.6" stroke-linecap="round"/><path d="M46 22a12 12 0 0 1 0 16M50 18a18 18 0 0 1 0 24" stroke="#22c55e" stroke-width="2.6" stroke-linecap="round"/></svg>
+      <h3>Celular</h3>
+      <p>Pagar com o celular é o mesmo princípio, com mais proteção.</p>
+    </div>
+  </section>
+
+  <section class="stage">
+    <h2>🎮 Agora é com você: vire o leitor</h2>
+    <p class="sub">
+      Tem uma <b>tag misteriosa</b> na mesa. Siga os 3 passos, apertando os botões,
+      e descubra o que ela é. Não precisa digitar nada.
+    </p>
+
+    <div class="scene" id="scene">
+      <div class="device">
+        <svg class="reader" viewBox="0 0 150 150" fill="none">
+          <rect x="30" y="18" width="90" height="114" rx="14" fill="#182238" stroke="#38bdf8" stroke-width="3"/>
+          <rect x="44" y="34" width="62" height="40" rx="8" fill="#0b2a3d"/>
+          <path d="M62 62a14 14 0 0 1 26 0M68 68a7 7 0 0 1 14 0" stroke="#22c55e" stroke-width="3.4" stroke-linecap="round"/>
+          <circle cx="75" cy="72" r="3" fill="#22c55e"/>
+          <rect x="52" y="90" width="46" height="9" rx="4.5" fill="#243254"/>
+          <rect x="52" y="106" width="46" height="9" rx="4.5" fill="#243254"/>
+        </svg>
+        <div class="cap">📟 O leitor<br>(você!)</div>
+      </div>
+
+      <div class="waves" id="waves">
+        <div class="dots"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+        <div class="freq" id="freq">ondas de rádio</div>
+      </div>
+
+      <div class="device">
+        <svg class="tagcard" id="tagSvg" viewBox="0 0 150 150" fill="none"></svg>
+        <div class="cap" id="tagCap">❓ Tag misteriosa</div>
+      </div>
+    </div>
+
+    <div class="result" id="result">
+      <div class="title">👋 Pronto para começar?</div>
+      <p>Aperte o botão do <b>Passo 1</b> aqui embaixo. O leitor vai “gritar” por ondas de rádio
+         e a gente vê se a tag responde.</p>
+    </div>
+
+    <div class="steps">
+      <div class="step" id="step1">
+        <span class="num">1</span>
+        <h3>Procurar a tag</h3>
+        <p>O leitor emite ondas de rádio. Se a tag estiver por perto, ela acorda e responde: “tô aqui!”</p>
+        <button class="big" id="btnSearch">📡 Procurar tag</button>
+      </div>
+      <div class="step" id="step2">
+        <span class="num">2</span>
+        <h3>Perguntar quem ela é</h3>
+        <p>Toda tag tem um número de série único, o <b>UID</b> — tipo o CPF dela. Vamos pedir o dela.</p>
+        <button class="big blue" id="btnInfo" disabled>🪪 Quem é você?</button>
+      </div>
+      <div class="step" id="step3">
+        <span class="num">3</span>
+        <h3>Ler a memória</h3>
+        <p>Algumas tags guardam informações dentro, como um pendrive pequenininho. Vamos espiar.</p>
+        <button class="big amber" id="btnRead" disabled>🔍 Ler a memória</button>
+      </div>
+    </div>
+
+    <div class="progress">
+      <div class="stars" id="stars">☆☆☆</div>
+      <div id="progressText">Complete os 3 passos para virar especialista em tags 🏆</div>
+    </div>
+
+    <div class="swaprow">
+      <button class="ghost" id="btnSwap">🔀 Trocar por outra tag misteriosa</button>
+    </div>
+  </section>
+
+  <section class="learn">
+    <div class="card">
+      <div class="emoji">🗣️</div>
+      <h3>A tag não tem bateria</h3>
+      <p>Quem dá energia para ela é o próprio leitor, pelas ondas de rádio.
+         Por isso o cartão funciona mesmo “desligado” na carteira.</p>
+    </div>
+    <div class="card">
+      <div class="emoji">🪪</div>
+      <h3>UID não é senha</h3>
+      <p>O número de série (<b>UID</b>) a tag fala para <b>qualquer</b> leitor que chegar perto.
+         Se um portão abre só conferindo esse número, ele está confiando num segredo
+         que não é segredo — dá para copiar.</p>
+    </div>
+    <div class="card">
+      <div class="emoji">🔐</div>
+      <h3>Segurança de verdade</h3>
+      <p>Cartão de banco e chave presencial moderna usam <b>criptografia</b>:
+         o leitor faz uma pergunta difícil e só a tag verdadeira sabe responder,
+         sem nunca revelar a chave secreta.</p>
+    </div>
+    <div class="card">
+      <div class="emoji">🚗</div>
+      <h3>E no carro?</h3>
+      <p>O <b>imobilizador</b> só libera a partida se reconhecer a chave.
+         Estudar NFC é estudar exatamente essa conversa entre chave e carro —
+         é a ponte entre programação e elétrica automotiva.</p>
+    </div>
+  </section>
+
+  <details>
+    <summary>💻 Modo hacker <span>— para quem quer ver os comandos de verdade, estilo Proxmark3</span></summary>
+    <div id="term"></div>
+    <div class="termrow">
+      <input id="cmd" placeholder="digite: help" autocomplete="off">
+      <button id="go">Enviar</button>
+    </div>
+  </details>
+
   <footer>
-    Projeto educacional de segurança de hardware (RFID/NFC, sistemas embarcados).
-    Todos os experimentos usam tags virtuais simuladas.
-    Código-fonte, Assembly e C++ embarcado no
-    <a href="https://github.com/joaobrandao-dev/nfc-security-lab" style="color:#7cc4fc">GitHub</a>.
+    <p>
+      Projeto de estudos de <b>João Luiz Fermino Brandão</b> — estudante de ADS e profissional
+      de suporte de TI / diagnóstico automotivo, se especializando em segurança de hardware.
+    </p>
+    <div class="techs">
+      <span>🐍 Python</span><span>⚙️ C++ embarcado</span><span>🧠 Assembly</span>
+      <span>📡 RFID/NFC</span><span>🔌 ESP32 + PN532</span>
+    </div>
+    <p style="margin-top:14px">
+      <a href="https://github.com/joaobrandao-dev/nfc-security-lab">Ver o código no GitHub</a> ·
+      <a href="https://github.com/joaobrandao-dev">Perfil do autor</a>
+    </p>
+    <p>Experimentos apenas com tags virtuais simuladas e dispositivos próprios, em laboratório.</p>
   </footer>
 </div>
+
 <script>
-const term = document.getElementById('term');
-const input = document.getElementById('cmd');
-const scoreEl = document.getElementById('score');
-let state = { tag: 0, done: {} };
-const tags = [
-  { name:'MIFARE Classic 1K', uid:'04 A3 7F 2B', freq:'HF',
-    type:'ISO14443-A / 13.56 MHz',
-    blocks:{0:'04 A3 7F 2B 91 08 04 00 62 63 64 65 66 67 68 69',
-            4:'43 48 45 46 45 20 4E 46 43 20 4C 41 42 21 00 00'},
-    info:'MIFARE Classic 1K: 16 setores x 4 blocos = 64 blocos de 16 bytes.\n    Cada setor tem chave A e chave B. De fabrica: FF FF FF FF FF FF' },
-  { name:'NTAG215', uid:'04 5C 19 E2 7A 61 80', freq:'HF',
-    type:'ISO14443-A / 13.56 MHz',
-    blocks:{0:'04 5C 19 E2 7A 61 80 48 00 00 00 00 E1 10 3E 00',
-            4:'03 2A D1 01 26 55 04 67 69 74 68 75 62 2E 63 6F'},
-    info:'NTAG215: memoria em paginas de 4 bytes, guarda NDEF (link, texto...).\n    E a tag dos adesivos NFC e do Amiibo.' },
-  { name:'EM4100', uid:'0F 00 8A 3C 91', freq:'LF',
-    type:'LF RFID / 125 kHz',
-    blocks:{0:'(tag LF nao tem blocos: ela so transmite o UID sem parar)'},
-    info:'EM4100: tag de 125 kHz, sem senha e sem memoria util.\n    Mesma ideia do transponder de chave automotiva antiga: so o UID.' }
-];
-function print(s){ term.textContent += s + '\n'; term.scrollTop = term.scrollHeight; }
-function score(){
-  const n = Object.keys(state.done).length;
-  scoreEl.textContent = '🏆 Missões: ' + n + '/3' +
-    (n === 3 ? ' — zerou! Troca a tag pra outra rodada.' : '');
-}
-function run(raw){
-  const c = (raw || '').trim().toLowerCase();
-  if (!c) return;
-  print('pm3 --> ' + c);
-  const t = tags[state.tag];
-  if (c === 'help'){
-    print('Comandos:\n  hf search            procura tag de 13.56 MHz (NFC)\n  lf search            procura tag de 125 kHz (chave antiga)\n  hf mf info           info da tag atual\n  hf mf rdbl --blk N   le o bloco N da memoria\n  trocar tag           coloca outra tag virtual na mesa');
-  } else if (c === 'trocar tag'){
-    state.tag = (state.tag + 1) % tags.length; state.done = {};
-    print('[+] Voce colocou outra tag na mesa. Ninguem sabe o que ela e... ainda.');
-  } else if (c === 'hf search' || c === 'lf search'){
-    const freq = c.startsWith('hf') ? 'HF' : 'LF';
-    if (t.freq !== freq){
-      print('[-] Nenhuma tag ' + freq + ' encontrada. Dica: tenta ' +
-            (freq === 'HF' ? 'lf search' : 'hf search') + '...');
-    } else {
-      print('[+] Tag encontrada!\n    Tipo: ' + t.type + '\n    UID:  ' + t.uid +
-            '\n    Nome provavel: ' + t.name);
-      state.done.tipo = 1; state.done.uid = 1;
-    }
-  } else if (c === 'hf mf info'){
-    if (!state.done.tipo) print('[-] Primeiro descobre o que ela e com hf/lf search.');
-    else print('[+] ' + t.info);
-  } else if (c.startsWith('hf mf rdbl')){
-    const m = c.match(/--blk\s+(\d+)/);
-    const n = m ? m[1] : '0';
-    if (t.blocks[n]){
-      print('[+] Bloco ' + n + ':\n    ' + t.blocks[n] +
-            (n === '4' && t.name.startsWith('MIFARE') ? '\n    Em texto: "CHEFE NFC LAB!"' : ''));
-      state.done.bloco = 1;
-    } else {
-      print('[-] Bloco ' + n + ' vazio ou protegido por chave. Tenta o bloco 0 ou o 4.');
-    }
-  } else {
-    print('[-] Comando nao reconhecido. Digita help.');
+const TAGS = [
+  {
+    name: 'Cartão MIFARE Classic', emoji: '💳', freq: '13,56 MHz (NFC)',
+    uid: '04 A3 7F 2B',
+    who: 'Sou um cartão MIFARE Classic, muito usado em transporte e acesso a prédios.',
+    memory: 'Dentro de mim tem 1 KB de memória dividida em 64 bloquinhos. No bloco 4 estava escrito: “CHEFE NFC LAB!”',
+    memoryMono: 'Bloco 4: 43 48 45 46 45 20 4E 46 43 20 4C 41 42 21',
+    svg: '<rect x="12" y="38" width="126" height="78" rx="12" fill="#1d4ed8"/><rect x="12" y="56" width="126" height="14" fill="#0f2a63"/><path d="M104 88a10 10 0 0 1 0 14M112 82a18 18 0 0 1 0 26" stroke="#fff" stroke-width="4" stroke-linecap="round"/><rect x="24" y="88" width="34" height="8" rx="4" fill="#bfdbfe"/><text x="24" y="50" fill="#fff" font-size="13" font-weight="bold">MIFARE</text>'
+  },
+  {
+    name: 'Adesivo NTAG215', emoji: '🏷️', freq: '13,56 MHz (NFC)',
+    uid: '04 5C 19 E2 7A 61 80',
+    who: 'Sou um adesivo NTAG215, igual ao que vem dentro do Amiibo e dos adesivos NFC de celular.',
+    memory: 'Guardo um link na memória (formato NDEF): quando o celular encosta, ele abre o endereço sozinho.',
+    memoryMono: 'NDEF: https://github.com/joaobrandao-dev',
+    svg: '<circle cx="75" cy="75" r="52" fill="#7c3aed"/><circle cx="75" cy="75" r="36" fill="none" stroke="#ddd6fe" stroke-width="4"/><circle cx="75" cy="75" r="18" fill="none" stroke="#ddd6fe" stroke-width="4"/><circle cx="75" cy="75" r="7" fill="#ddd6fe"/><text x="75" y="140" fill="#c4b5fd" font-size="13" font-weight="bold" text-anchor="middle">NTAG215</text>'
+  },
+  {
+    name: 'Chaveirinho EM4100', emoji: '🔑', freq: '125 kHz (RFID antigo)',
+    uid: '0F 00 8A 3C 91',
+    who: 'Sou um chaveirinho EM4100 de 125 kHz, o clássico da portaria — primo do transponder da chave de carro antiga.',
+    memory: 'Eu não guardo nada! Só fico repetindo meu número de série sem parar. Por isso sou fácil de copiar: não tenho senha nenhuma.',
+    memoryMono: 'Sem memória: só transmito o UID 0F 00 8A 3C 91',
+    svg: '<circle cx="75" cy="82" r="44" fill="#b45309"/><circle cx="75" cy="82" r="28" fill="none" stroke="#fde68a" stroke-width="4"/><circle cx="75" cy="82" r="12" fill="#fde68a"/><circle cx="75" cy="30" r="13" fill="none" stroke="#9ca3af" stroke-width="5"/><text x="75" y="142" fill="#fcd34d" font-size="13" font-weight="bold" text-anchor="middle">EM4100</text>'
   }
-  print('');
-  score();
+];
+
+let idx = 0, done = new Set();
+const $ = id => document.getElementById(id);
+const scene = $('scene'), waves = $('waves'), result = $('result');
+
+function drawTag(reveal) {
+  const t = TAGS[idx];
+  $('tagSvg').innerHTML = reveal ? t.svg :
+    '<rect x="22" y="30" width="106" height="90" rx="14" fill="#182238" stroke="#243254" stroke-width="3" stroke-dasharray="7 6"/>' +
+    '<text x="75" y="92" fill="#38bdf8" font-size="46" font-weight="bold" text-anchor="middle">?</text>';
+  $('tagCap').textContent = reveal ? (t.emoji + ' ' + t.name) : '❓ Tag misteriosa';
+  $('freq').textContent = reveal ? t.freq : 'ondas de rádio';
 }
-document.getElementById('go').onclick = () => { run(input.value); input.value=''; input.focus(); };
-input.addEventListener('keydown', e => { if (e.key === 'Enter'){ run(input.value); input.value=''; } });
-document.querySelectorAll('.chip').forEach(ch => ch.onclick = () => run(ch.textContent));
-print('Proxmark de mentirinha ligado. Uma tag misteriosa esta na mesa...');
-print('Digita help pra comecar.');
-score();
+function showResult(kind, title, body, mono) {
+  result.className = 'result' + (kind ? ' ' + kind : '');
+  result.innerHTML = '<div class="title">' + title + '</div><p>' + body + '</p>' +
+    (mono ? '<p class="mono">' + mono + '</p>' : '');
+}
+function updateProgress() {
+  const n = done.size;
+  $('stars').textContent = '★★★'.slice(0, n) + '☆☆☆'.slice(0, 3 - n);
+  $('progressText').textContent =
+    n === 3 ? '🏆 Você zerou! Já sabe como uma tag conversa com o leitor. Troque a tag e jogue de novo!' :
+    n === 0 ? 'Complete os 3 passos para virar especialista em tags 🏆' :
+              'Boa! Faltam ' + (3 - n) + ' passo(s).';
+  [1,2,3].forEach(i => $('step' + i).classList.toggle('done', done.has(i)));
+}
+function radioPulse(ms) {
+  waves.classList.add('on'); scene.classList.add('approx');
+  return new Promise(r => setTimeout(() => { waves.classList.remove('on'); r(); }, ms));
+}
+
+$('btnSearch').onclick = async () => {
+  const t = TAGS[idx];
+  showResult('', '📡 Procurando...', 'O leitor está emitindo ondas de rádio e esperando alguma tag responder.');
+  await radioPulse(1100);
+  drawTag(true);
+  done.add(1); updateProgress();
+  $('btnInfo').disabled = false;
+  showResult('ok', '🎉 A tag respondeu!',
+    'É um(a) <b>' + t.name + '</b> ' + t.emoji + ', conversando em <b>' + t.freq + '</b>. ' +
+    'Ela acordou com a energia das ondas do leitor — nem precisou de bateria.',
+    null);
+  termPrint('pm3 --> ' + (t.freq.startsWith('125') ? 'lf' : 'hf') + ' search\n[+] ' + t.name + ' | ' + t.freq);
+};
+$('btnInfo').onclick = async () => {
+  const t = TAGS[idx];
+  await radioPulse(700);
+  done.add(2); updateProgress();
+  $('btnRead').disabled = false;
+  showResult('ok', '🪪 Ela se apresentou!',
+    '“' + t.who + '”<br>Meu número de série (UID) é:',
+    'UID: ' + t.uid);
+  termPrint('pm3 --> hf mf info\n[+] UID: ' + t.uid);
+};
+$('btnRead').onclick = async () => {
+  const t = TAGS[idx];
+  await radioPulse(900);
+  done.add(3); updateProgress();
+  showResult(t.name.includes('EM4100') ? 'warn' : 'ok',
+    t.name.includes('EM4100') ? '⚠️ Memória vazia — e isso é um problema!' : '🔍 Memória lida!',
+    t.memory, t.memoryMono);
+  termPrint('pm3 --> hf mf rdbl --blk 4\n[+] ' + t.memoryMono);
+};
+$('btnSwap').onclick = () => {
+  idx = (idx + 1) % TAGS.length;
+  done = new Set(); updateProgress();
+  scene.classList.remove('approx');
+  drawTag(false);
+  $('btnInfo').disabled = true; $('btnRead').disabled = true;
+  showResult('', '🔀 Nova tag na mesa!',
+    'Outra tag misteriosa chegou. Aperte o <b>Passo 1</b> e descubra quem é ela dessa vez — ' +
+    'pode ser um cartão, um adesivo ou um chaveirinho antigo.');
+};
+
+/* modo hacker */
+const term = $('term'), cmd = $('cmd');
+function termPrint(s){ term.textContent += s + '\n'; term.scrollTop = term.scrollHeight; }
+function runTerm(raw){
+  const c = (raw || '').trim().toLowerCase(); if (!c) return;
+  const t = TAGS[idx];
+  termPrint('pm3 --> ' + c);
+  if (c === 'help') termPrint('  hf search | lf search | hf mf info | hf mf rdbl --blk N | trocar tag');
+  else if (c === 'hf search' || c === 'lf search') {
+    const isLf = t.freq.startsWith('125');
+    if ((c === 'lf search') === isLf) termPrint('[+] ' + t.name + ' | UID ' + t.uid);
+    else termPrint('[-] Nenhuma tag nessa frequencia. Tenta ' + (isLf ? 'lf' : 'hf') + ' search.');
+  }
+  else if (c === 'hf mf info') termPrint('[+] ' + t.who + '\n    UID: ' + t.uid);
+  else if (c.startsWith('hf mf rdbl')) termPrint('[+] ' + t.memoryMono);
+  else if (c === 'trocar tag') { $('btnSwap').click(); termPrint('[+] Tag trocada.'); }
+  else termPrint('[-] Comando nao reconhecido. Digita help.');
+}
+$('go').onclick = () => { runTerm(cmd.value); cmd.value = ''; };
+cmd.addEventListener('keydown', e => { if (e.key === 'Enter'){ runTerm(cmd.value); cmd.value=''; } });
+
+drawTag(false); updateProgress();
+termPrint('Proxmark de mentirinha ligado. Digita help.');
 </script>
 </body>
 </html>
