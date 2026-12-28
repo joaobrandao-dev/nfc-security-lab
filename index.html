@@ -244,6 +244,30 @@
     </div>
   </section>
 
+
+  <section class="stage" id="real">
+    <h2>Encostar uma tag de verdade</h2>
+    <p class="sub">
+      Se você abrir esta página num <b>celular Android com Chrome</b>, dá para usar o
+      leitor NFC de verdade do aparelho: aperte o botão e encoste um cartão, tag do
+      portão ou adesivo NFC na parte de trás do celular. A página lê o conteúdo real
+      da tag, igual um leitor profissional faria.
+    </p>
+    <div style="text-align:center">
+      <button class="big" id="btnReal" style="max-width:380px">Ler tag de verdade com o celular</button>
+    </div>
+    <div class="result" id="realResult">
+      <div class="title">Como funciona</div>
+      <p>O celular emite o mesmo campo de rádio de 13,56 MHz da maquininha. Quando a tag
+         entra no campo, ela acorda com essa energia e responde com os dados dela.
+         É exatamente o Passo 1 do jogo acima, só que no mundo real.</p>
+    </div>
+    <p class="sub" style="margin-top:14px">
+      No iPhone, a Apple não libera o NFC para sites, então esse botão não funciona no Safari.
+      Nesse caso, use o simulador acima — ou abra a página num Android para testar de verdade.
+    </p>
+  </section>
+
   <section class="learn">
     <div class="card">
       
@@ -430,6 +454,59 @@ function runTerm(raw){
 }
 $('go').onclick = () => { runTerm(cmd.value); cmd.value = ''; };
 cmd.addEventListener('keydown', e => { if (e.key === 'Enter'){ runTerm(cmd.value); cmd.value=''; } });
+
+
+/* leitura NFC real (Web NFC, Android + Chrome) */
+const realResult = $('realResult');
+function showReal(kind, title, body, mono) {
+  realResult.className = 'result' + (kind ? ' ' + kind : '');
+  realResult.innerHTML = '<div class="title">' + title + '</div><p>' + body + '</p>' +
+    (mono ? '<p class="mono">' + mono + '</p>' : '');
+}
+$('btnReal').onclick = async () => {
+  if (!('NDEFReader' in window)) {
+    showReal('warn', 'Este aparelho/navegador não libera NFC para sites',
+      'Isso acontece no iPhone (Safari) e no computador. Para ler uma tag de verdade, ' +
+      'abra esta página num <b>celular Android usando o Chrome</b>, com o NFC ligado nas configurações.');
+    return;
+  }
+  try {
+    const reader = new NDEFReader();
+    await reader.scan();
+    showReal('', 'Procurando tag...',
+      'Encoste o cartão, a tag do portão ou o adesivo NFC na <b>parte de trás do celular</b> ' +
+      'e segure por um segundo. Você deve sentir uma vibração quando ler.');
+    reader.onreadingerror = () => {
+      showReal('warn', 'Senti algo, mas não consegui ler',
+        'A tag respondeu ao campo de rádio, mas o conteúdo não é do formato NDEF ' +
+        '(comum em cartão de transporte e tag antiga de portão). Mesmo assim, o pulso funcionou: ' +
+        'a tag acordou com a energia do celular.');
+    };
+    reader.onreading = (event) => {
+      const lines = [];
+      for (const record of event.message.records) {
+        try {
+          if (record.recordType === 'text') {
+            lines.push('Texto: ' + new TextDecoder(record.encoding || 'utf-8').decode(record.data));
+          } else if (record.recordType === 'url') {
+            lines.push('Link: ' + new TextDecoder().decode(record.data));
+          } else {
+            lines.push('Registro do tipo: ' + record.recordType);
+          }
+        } catch (e) { lines.push('Registro do tipo: ' + record.recordType); }
+      }
+      showReal('ok', 'Tag lida de verdade!',
+        'O pulso do celular acordou a tag e ela respondeu. Número de série (UID) dela:',
+        'UID: ' + (event.serialNumber || '(não informado)') +
+        (lines.length ? '\n' + lines.join('\n') : ''));
+      if (navigator.vibrate) navigator.vibrate(120);
+    };
+  } catch (err) {
+    showReal('warn', 'Não deu para ligar o leitor',
+      'Confira se o <b>NFC está ligado</b> nas configurações do celular e permita o uso quando o Chrome perguntar. ' +
+      'Detalhe técnico: ' + err.message);
+  }
+};
 
 drawTag(false); updateProgress();
 termPrint('Proxmark de mentirinha ligado. Digita help.');
