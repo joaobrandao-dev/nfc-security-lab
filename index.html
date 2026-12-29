@@ -475,23 +475,39 @@ function showReal(kind, title, body, mono) {
   realResult.innerHTML = '<div class="title">' + title + '</div><p>' + body + '</p>' +
     (mono ? '<p class="mono">' + mono + '</p>' : '');
 }
+let scanning = false;
 $('btnReal').onclick = async () => {
+  if (scanning) return;
+  if (!window.isSecureContext) {
+    showReal('warn', 'Página fora de conexão segura',
+      'A leitura NFC só funciona em página HTTPS. Abra pelo endereço oficial do projeto.');
+    return;
+  }
   if (!('NDEFReader' in window)) {
     showReal('warn', 'Este aparelho/navegador não libera NFC para sites',
       'Acontece no iPhone e no computador. Para ler uma tag de verdade, abra esta página num celular Android com Chrome e o NFC ligado.');
     return;
   }
+  const btn = $('btnReal');
   try {
+    scanning = true;
+    btn.disabled = true;
+    btn.textContent = 'Procurando tag... encoste no celular';
     const reader = new NDEFReader();
-    await reader.scan();
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 45000);
+    await reader.scan({ signal: ctrl.signal });
     showReal('', 'Procurando tag...',
-      'Encoste o cartão ou a tag na parte de trás do celular e segure por um segundo.');
+      'Encoste o cartão ou a tag na parte de trás do celular e segure por um segundo. ' +
+      'Se não ler de primeira, afaste e encoste de novo, mais devagar — a antena NFC fica ' +
+      'geralmente na parte de cima das costas do aparelho.');
     reader.onreadingerror = () => {
       showReal('warn', 'A tag respondeu, mas não consegui ler o conteúdo',
         'O conteúdo não está no formato NDEF. Isso é comum em cartão de transporte e tag antiga de portão. ' +
-        'Mesmo assim o teste valeu: a tag acordou com a energia do celular.');
+        'Mesmo assim o teste valeu: a tag acordou com a energia do celular. Tente outra tag, como um adesivo NFC.');
     };
     reader.onreading = (event) => {
+      clearTimeout(timer);
       const lines = [];
       for (const record of event.message.records) {
         try {
@@ -509,11 +525,36 @@ $('btnReal').onclick = async () => {
         'UID: ' + (event.serialNumber || '(não informado)') +
         (lines.length ? '\n' + lines.join('\n') : ''));
       if (navigator.vibrate) navigator.vibrate(120);
+      scanning = false;
+      btn.disabled = false;
+      btn.textContent = 'Ler outra tag';
     };
+    ctrl.signal.addEventListener('abort', () => {
+      if (!scanning) return;
+      scanning = false;
+      btn.disabled = false;
+      btn.textContent = 'Ler tag de verdade com o celular';
+      showReal('warn', 'Nenhuma tag encontrada em 45 segundos',
+        'Confira três coisas: o NFC está ligado nas configurações, a tag é de 13,56 MHz ' +
+        '(cartão por aproximação, adesivo NFC, tag de portão moderna) e você encostou na parte ' +
+        'de trás do celular, onde fica a antena. Tag antiga de 125 kHz o celular não lê.');
+    });
   } catch (err) {
-    showReal('warn', 'Não deu para ligar o leitor',
-      'Confira se o NFC está ligado nas configurações e permita o uso quando o Chrome perguntar. ' +
-      'Detalhe técnico: ' + err.message);
+    scanning = false;
+    btn.disabled = false;
+    btn.textContent = 'Ler tag de verdade com o celular';
+    if (err.name === 'NotAllowedError') {
+      showReal('warn', 'Permissão negada',
+        'O Chrome pediu permissão para usar o NFC e ela não foi concedida. Aperte o botão de novo e aceite.');
+    } else if (err.name === 'NotSupportedError') {
+      showReal('warn', 'Este aparelho não tem NFC',
+        'O navegador respondeu que o hardware NFC não existe ou está desativado no sistema. ' +
+        'Confira em Configurações se existe a opção NFC; se não existir, o modelo não tem o chip.');
+    } else {
+      showReal('warn', 'Não deu para ligar o leitor',
+        'Confira se o NFC está ligado nas configurações e permita o uso quando o Chrome perguntar. ' +
+        'Detalhe técnico: ' + err.message);
+    }
   }
 };
 
